@@ -3,33 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Mini Robot Face Tracker v4 — Ultra Expressive</title>
+  <title>Minimalist Robot Face (True to Source)</title>
   <style>
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-      -webkit-tap-highlight-color: transparent;
-    }
-
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     body {
-      background-color: #040408;
-      color: #f4f6ff;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: #000000;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
+      height: 100vh;
       overflow: hidden;
       touch-action: manipulation;
-      padding: 16px;
     }
 
     #canvas-container {
       position: relative;
-      width: 92vw;
-      max-width: 440px;
+      width: 90vw;
+      max-width: 420px;
       aspect-ratio: 1 / 1;
       display: flex;
       align-items: center;
@@ -40,7 +33,8 @@
       width: 100%;
       height: 100%;
       border-radius: 50%;
-      display: block;
+      background-color: #040406; /* Pitch black with a tiny hint of LCD gray */
+      box-shadow: 0 0 20px rgba(255, 255, 255, 0.03);
     }
 
     #webcam {
@@ -51,112 +45,44 @@
       pointer-events: none;
     }
 
-    .hud {
-      margin-top: 16px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      max-width: 340px;
-    }
-
-    #moodPill {
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      padding: 6px 14px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #cfd6ff;
-      transition: color 0.2s ease, border-color 0.2s ease;
-    }
-
-    #meterTrack {
-      width: 160px;
-      height: 5px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.1);
-      overflow: hidden;
-    }
-
-    #meterFill {
-      width: 0%;
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #7ea8ff, #ffffff);
-      transition: width 0.05s linear;
-    }
-
     #status {
-      font-size: 13px;
-      color: #7e85a3;
-      min-height: 18px;
+      margin-top: 24px;
+      font-size: 14px;
+      color: #555;
       text-align: center;
     }
 
     .controls {
-      margin-top: 18px;
+      margin-top: 20px;
       display: flex;
       gap: 12px;
-      flex-wrap: wrap;
       justify-content: center;
     }
 
     button {
-      padding: 13px 22px;
-      font-size: 15px;
+      padding: 14px 24px;
+      font-size: 16px;
       font-weight: 600;
       border: none;
       border-radius: 999px;
       cursor: pointer;
-      transition: transform 0.1s ease, background-color 0.2s ease, opacity 0.2s ease;
+      transition: transform 0.1s;
     }
+    button:active { transform: scale(0.95); }
 
-    button:active {
-      transform: scale(0.95);
-    }
-
-    #startBtn {
-      background-color: #ffffff;
-      color: #040408;
-    }
-
-    #recordBtn {
-      background-color: #ff3b30;
-      color: #ffffff;
-      display: none;
-    }
-
-    #recordBtn.recording {
-      background-color: #1f1f24;
-      border: 2px solid #ff3b30;
-      animation: pulse 1.2s infinite;
-    }
-
-    #toggleHudBtn {
-      background-color: rgba(255, 255, 255, 0.1);
-      color: #dbe0ff;
-      display: none;
-    }
-
-    @keyframes pulse {
-      0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.65); }
-      70% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
-    }
+    #startBtn { background-color: #ffffff; color: #000; }
+    #recordBtn { background-color: #ff3b30; color: #ffffff; display: none; }
+    #recordBtn.recording { background-color: #222; border: 2px solid #ff3b30; }
 
     #downloadLink {
       display: none;
-      margin-top: 14px;
-      color: #64d2ff;
+      margin-top: 16px;
+      color: #b388ff;
       text-decoration: none;
-      font-size: 14px;
-      font-weight: 600;
-      padding: 10px 18px;
-      border: 1px solid #64d2ff;
+      font-size: 15px;
+      font-weight: bold;
+      padding: 10px 20px;
+      border: 1px solid #b388ff;
       border-radius: 999px;
     }
   </style>
@@ -164,24 +90,19 @@
 <body>
 
   <div id="canvas-container">
-    <canvas id="robotCanvas" width="760" height="760"></canvas>
+    <canvas id="robotCanvas" width="720" height="720"></canvas>
   </div>
 
   <video id="webcam" autoplay playsinline muted></video>
 
-  <div class="hud" id="hudBox">
-    <div id="moodPill">Idle</div>
-    <div id="meterTrack"><div id="meterFill"></div></div>
-    <div id="status">Tap "Start Camera" to wake up the robot</div>
-  </div>
+  <div id="status">Tap "Start Camera" to wake up</div>
 
   <div class="controls">
     <button id="startBtn">Start Camera</button>
     <button id="recordBtn">● Record Clip</button>
-    <button id="toggleHudBtn">Hide HUD</button>
   </div>
 
-  <a id="downloadLink" download="robot-clip.mp4">Save Video Clip</a>
+  <a id="downloadLink" download="robot-clip.mp4">Save Video</a>
 
   <script type="module">
     import {
@@ -189,384 +110,103 @@
       FilesetResolver
     } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 
-    // =========================================================================
-    // DOM REFERENCES
-    // =========================================================================
     const video = document.getElementById("webcam");
     const canvas = document.getElementById("robotCanvas");
     const ctx = canvas.getContext("2d");
     const statusText = document.getElementById("status");
-    const moodPill = document.getElementById("moodPill");
-    const meterFill = document.getElementById("meterFill");
-    const hudBox = document.getElementById("hudBox");
     const startBtn = document.getElementById("startBtn");
     const recordBtn = document.getElementById("recordBtn");
-    const toggleHudBtn = document.getElementById("toggleHudBtn");
     const downloadLink = document.getElementById("downloadLink");
 
-    // =========================================================================
-    // GLOBAL RUNTIME
-    // =========================================================================
-    let faceLandmarker = null;
+    let faceLandmarker;
     let running = false;
-    let mediaRecorder = null;
+    let mediaRecorder;
     let recordedChunks = [];
     let micStream = null;
-    let audioCtx = null;
-    let analyser = null;
-    let audioData = null;
-    let freqData = null;
-    let startTime = performance.now();
-    let lastFrameTime = performance.now();
-    let hudVisible = true;
 
-    // Subtle floating aura particles reactive to voice & emotion
-    const particles = [];
-    const MAX_PARTICLES = 34;
+    // Minimalist state
+    const state = {
+      headX: 0,
+      headY: 0,
+      tilt: 0,
+      blinkL: 0,
+      blinkR: 0,
+      smile: 0,
+      sad: 0,
+      jaw: 0
+    };
 
-    // =========================================================================
-    // MATH & SPRING HELPERS
-    // =========================================================================
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const lerp = (a, b, t) => a + (b - a) * t;
     const deadzone = (v, th) => (Math.abs(v) < th ? 0 : (v - Math.sign(v) * th) / (1 - th));
-    const smoothstep = (e0, e1, x) => {
-      const t = clamp((x - e0) / (e1 - e0), 0, 1);
-      return t * t * (3 - 2 * t);
-    };
 
-    function lerpHue(current, target, t) {
-      const diff = ((target - current + 540) % 360) - 180;
-      return (current + diff * t + 360) % 360;
-    }
-
-    // Damped spring value for ultra-liquid organic motion
-    function createSpring(initial = 0, stiffness = 120, damping = 16) {
-      return { value: initial, velocity: 0, stiffness, damping };
-    }
-
-    function stepSpring(spring, target, dt) {
-      const force = (target - spring.value) * spring.stiffness;
-      const drag = spring.velocity * spring.damping;
-      spring.velocity += (force - drag) * dt;
-      spring.value += spring.velocity * dt;
-      return spring.value;
-    }
-
-    // =========================================================================
-    // FULL LIQUID FACE RIG (SPRING-DRIVEN MUSCLE CHANNELS)
-    // =========================================================================
-    const rig = {
-      // Eyes & Blink (mirrored in draw)
-      blinkL: createSpring(0, 260, 26),
-      blinkR: createSpring(0, 260, 26),
-      wideL: createSpring(0, 150, 18),
-      wideR: createSpring(0, 150, 18),
-      squintL: createSpring(0, 140, 18),
-      squintR: createSpring(0, 140, 18),
-
-      // Subtle gaze tracking
-      gazeX: createSpring(0, 110, 16),
-      gazeY: createSpring(0, 110, 16),
-
-      // Brows (independent inner / outer left & right)
-      browInnerUp: createSpring(0, 120, 16),
-      browOuterUpL: createSpring(0, 120, 16),
-      browOuterUpR: createSpring(0, 120, 16),
-      browDownL: createSpring(0, 130, 17),
-      browDownR: createSpring(0, 130, 17),
-
-      // Mouth — Independent Left / Right / Upper / Lower / Jaw
-      jawOpen: createSpring(0, 220, 22),
-      jawLeft: createSpring(0, 150, 18),
-      jawRight: createSpring(0, 150, 18),
-      smileL: createSpring(0, 140, 17),
-      smileR: createSpring(0, 140, 17),
-      frownL: createSpring(0, 130, 17),
-      frownR: createSpring(0, 130, 17),
-      stretchL: createSpring(0, 140, 18),
-      stretchR: createSpring(0, 140, 18),
-      dimpleL: createSpring(0, 130, 17),
-      dimpleR: createSpring(0, 130, 17),
-      sneerL: createSpring(0, 150, 18),
-      sneerR: createSpring(0, 150, 18),
-      upperUpL: createSpring(0, 160, 19),
-      upperUpR: createSpring(0, 160, 19),
-      lowerDownL: createSpring(0, 160, 19),
-      lowerDownR: createSpring(0, 160, 19),
-      pucker: createSpring(0, 150, 18),
-      funnel: createSpring(0, 160, 18),
-      pressL: createSpring(0, 140, 18),
-      pressR: createSpring(0, 140, 18),
-      shrugUpper: createSpring(0, 130, 17),
-      shrugLower: createSpring(0, 130, 17),
-      mouthLeft: createSpring(0, 130, 17),
-      mouthRight: createSpring(0, 130, 17),
-      rollLower: createSpring(0, 140, 18),
-      rollUpper: createSpring(0, 140, 18),
-
-      // Cheeks
-      cheekPuff: createSpring(0, 110, 15),
-      cheekSquintL: createSpring(0, 130, 17),
-      cheekSquintR: createSpring(0, 130, 17),
-
-      // Head Pose (heavy gimbal stabilization)
-      headX: createSpring(0, 60, 13),
-      headY: createSpring(0, 60, 13),
-      headTilt: createSpring(0, 65, 14),
-
-      // Audio Dynamics
-      volume: createSpring(0, 240, 20),
-      bass: createSpring(0, 160, 18),
-      treble: createSpring(0, 180, 18)
-    };
-
-    // Smooth color state
-    const colorState = {
-      hue: 246,
-      sat: 44,
-      light: 17,
-      glowHue: 232,
-      eyeTintHue: 220,
-      eyeTintSat: 0
-    };
-
-    // Live mood summary
-    const mood = {
-      label: "Idle",
-      energy: 0
-    };
-
-    // =========================================================================
-    // PARTICLE SYSTEM
-    // =========================================================================
-    function spawnParticle(hue, speedBoost) {
-      if (particles.length >= MAX_PARTICLES) return;
-      const angle = Math.random() * Math.PI * 2;
-      const radius = 260 + Math.random() * 80;
-      particles.push({
-        x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius,
-        vx: Math.cos(angle) * (18 + Math.random() * 35 + speedBoost * 65),
-        vy: Math.sin(angle) * (18 + Math.random() * 35 + speedBoost * 65) - 10,
-        size: 2.5 + Math.random() * 4.5 + speedBoost * 4,
-        life: 0,
-        maxLife: 0.7 + Math.random() * 0.9,
-        hue
-      });
-    }
-
-    function updateAndDrawParticles(dt, cx, cy) {
-      const vol = rig.volume.value;
-      if (vol > 0.22 && Math.random() < vol * 0.7) {
-        spawnParticle(colorState.glowHue, vol);
-      }
-
-      ctx.save();
-      ctx.translate(cx, cy);
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life += dt;
-        if (p.life >= p.maxLife) {
-          particles.splice(i, 1);
-          continue;
-        }
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.vx *= 0.96;
-        p.vy *= 0.96;
-
-        const alpha = (1 - p.life / p.maxLife) * (0.35 + vol * 0.45);
-        ctx.fillStyle = `hsla(${p.hue}, 100%, 80%, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1 - p.life / p.maxLife * 0.5), 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // =========================================================================
-    // AUDIO REACTIVITY (RMS + BASS + TREBLE)
-    // =========================================================================
-    function setupAudio(stream) {
-      try {
-        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const source = audioCtx.createMediaStreamSource(stream);
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.55;
-        source.connect(analyser);
-        audioData = new Uint8Array(analyser.frequencyBinCount);
-        freqData = new Uint8Array(analyser.frequencyBinCount);
-      } catch (e) {
-        console.warn("Audio analysis unavailable:", e);
-      }
-    }
-
-    function sampleAudio() {
-      if (!analyser || !audioData || !freqData) {
-        return { volume: 0, bass: 0, treble: 0 };
-      }
-      analyser.getByteTimeDomainData(audioData);
-      let sum = 0;
-      for (let i = 0; i < audioData.length; i++) {
-        const v = (audioData[i] - 128) / 128;
-        sum += v * v;
-      }
-      const rms = Math.sqrt(sum / audioData.length);
-      const volume = clamp((rms - 0.014) * 6.8, 0, 1);
-
-      analyser.getByteFrequencyData(freqData);
-      let bassSum = 0;
-      let trebleSum = 0;
-      const len = freqData.length;
-      for (let i = 0; i < 16; i++) bassSum += freqData[i];
-      for (let i = 28; i < Math.min(80, len); i++) trebleSum += freqData[i];
-
-      const bass = clamp((bassSum / (16 * 255)) * 1.4, 0, 1);
-      const treble = clamp((trebleSum / (52 * 255)) * 1.8, 0, 1);
-      return { volume, bass, treble };
-    }
-
-    // =========================================================================
-    // MEDIAPIPE INITIALIZATION & CAMERA
-    // =========================================================================
     async function initFaceLandmarker() {
-      statusText.textContent = "Loading face engine...";
+      statusText.textContent = "Loading face tracker...";
       const vision = await FilesetResolver.forVisionTasks(
         "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
       );
       faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
           delegate: "GPU"
         },
         outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: false,
         runningMode: "VIDEO",
         numFaces: 1
       });
-      statusText.textContent = "Starting camera & mic...";
+      statusText.textContent = "Ready!";
     }
 
     async function startCamera() {
       startBtn.disabled = true;
       try {
         if (!faceLandmarker) await initFaceLandmarker();
-
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user", width: 640, height: 480 },
           audio: true
         });
-
         video.srcObject = stream;
         micStream = stream;
-        setupAudio(stream);
-
         video.addEventListener("loadeddata", () => {
-          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
           running = true;
-          lastFrameTime = performance.now();
           startBtn.style.display = "none";
           recordBtn.style.display = "inline-block";
-          toggleHudBtn.style.display = "inline-block";
-          statusText.textContent = "Live • Face + Voice Reactive";
+          statusText.textContent = "";
           loop();
         });
       } catch (err) {
-        console.error(err);
-        statusText.textContent = "Camera/Mic permission denied or unavailable.";
+        statusText.textContent = "Camera permission denied.";
         startBtn.disabled = false;
       }
     }
 
-    // =========================================================================
-    // EXPRESSION TRACKING & SPRING UPDATE
-    // =========================================================================
-    function updateTracking(dt) {
-      const audio = sampleAudio();
-      stepSpring(rig.volume, audio.volume, dt);
-      stepSpring(rig.bass, audio.bass, dt);
-      stepSpring(rig.treble, audio.treble, dt);
-
-      meterFill.style.width = `${Math.round(rig.volume.value * 100)}%`;
-
+    function updateTracking() {
       const results = faceLandmarker.detectForVideo(video, performance.now());
 
       if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
-        const categories = results.faceBlendshapes[0].categories;
-        const map = {};
-        for (let i = 0; i < categories.length; i++) {
-          map[categories[i].categoryName] = categories[i].score;
-        }
-        const g = (name, th = 0.05) => deadzone(map[name] || 0, th);
+        const shapes = results.faceBlendshapes[0].categories;
+        const get = (name) => {
+          const item = shapes.find(s => s.categoryName === name);
+          return item ? item.score : 0;
+        };
 
-        // Clean blink mapping with smoothstep to prevent jitter or bounce
-        const rawBlinkL = smoothstep(0.18, 0.62, map["eyeBlinkLeft"] || 0);
-        const rawBlinkR = smoothstep(0.18, 0.62, map["eyeBlinkRight"] || 0);
+        // Blinks
+        let rawL = get("eyeBlinkLeft");
+        let rawR = get("eyeBlinkRight");
+        rawL = rawL < 0.2 ? 0 : rawL > 0.6 ? 1 : (rawL - 0.2) / 0.4;
+        rawR = rawR < 0.2 ? 0 : rawR > 0.6 ? 1 : (rawR - 0.2) / 0.4;
 
-        stepSpring(rig.blinkL, rawBlinkL, dt);
-        stepSpring(rig.blinkR, rawBlinkR, dt);
+        // Expressions
+        const rawSmile = deadzone((get("mouthSmileLeft") + get("mouthSmileRight")) / 2, 0.1);
+        const rawSad = deadzone((get("browDownLeft") + get("browDownRight")) / 2, 0.15);
+        const rawJaw = deadzone(get("jawOpen"), 0.05);
 
-        stepSpring(rig.wideL, g("eyeWideLeft", 0.08), dt);
-        stepSpring(rig.wideR, g("eyeWideRight", 0.08), dt);
-        stepSpring(rig.squintL, g("eyeSquintLeft", 0.1), dt);
-        stepSpring(rig.squintR, g("eyeSquintRight", 0.1), dt);
-
-        // Subtle gaze vector
-        const lookX = ((map["eyeLookOutRight"] || 0) + (map["eyeLookInLeft"] || 0)) -
-                      ((map["eyeLookOutLeft"] || 0) + (map["eyeLookInRight"] || 0));
-        const lookY = ((map["eyeLookDownLeft"] || 0) + (map["eyeLookDownRight"] || 0)) -
-                      ((map["eyeLookUpLeft"] || 0) + (map["eyeLookUpRight"] || 0));
-        stepSpring(rig.gazeX, clamp(lookX * 1.1, -1, 1), dt);
-        stepSpring(rig.gazeY, clamp(lookY * 0.9, -1, 1), dt);
-
-        // Brows
-        stepSpring(rig.browInnerUp, g("browInnerUp", 0.08), dt);
-        stepSpring(rig.browOuterUpL, g("browOuterUpLeft", 0.08), dt);
-        stepSpring(rig.browOuterUpR, g("browOuterUpRight", 0.08), dt);
-        stepSpring(rig.browDownL, g("browDownLeft", 0.08), dt);
-        stepSpring(rig.browDownR, g("browDownRight", 0.08), dt);
-
-        // Mouth channels
-        stepSpring(rig.jawOpen, g("jawOpen", 0.04), dt);
-        stepSpring(rig.jawLeft, g("jawLeft", 0.08), dt);
-        stepSpring(rig.jawRight, g("jawRight", 0.08), dt);
-
-        stepSpring(rig.smileL, g("mouthSmileLeft", 0.06), dt);
-        stepSpring(rig.smileR, g("mouthSmileRight", 0.06), dt);
-        stepSpring(rig.frownL, g("mouthFrownLeft", 0.06), dt);
-        stepSpring(rig.frownR, g("mouthFrownRight", 0.06), dt);
-
-        stepSpring(rig.stretchL, g("mouthStretchLeft", 0.08), dt);
-        stepSpring(rig.stretchR, g("mouthStretchRight", 0.08), dt);
-        stepSpring(rig.dimpleL, g("mouthDimpleLeft", 0.08), dt);
-        stepSpring(rig.dimpleR, g("mouthDimpleRight", 0.08), dt);
-
-        stepSpring(rig.sneerL, g("noseSneerLeft", 0.1), dt);
-        stepSpring(rig.sneerR, g("noseSneerRight", 0.1), dt);
-        stepSpring(rig.upperUpL, g("mouthUpperUpLeft", 0.06), dt);
-        stepSpring(rig.upperUpR, g("mouthUpperUpRight", 0.06), dt);
-        stepSpring(rig.lowerDownL, g("mouthLowerDownLeft", 0.06), dt);
-        stepSpring(rig.lowerDownR, g("mouthLowerDownRight", 0.06), dt);
-
-        stepSpring(rig.pucker, g("mouthPucker", 0.1), dt);
-        stepSpring(rig.funnel, g("mouthFunnel", 0.08), dt);
-        stepSpring(rig.pressL, g("mouthPressLeft", 0.08), dt);
-        stepSpring(rig.pressR, g("mouthPressRight", 0.08), dt);
-
-        stepSpring(rig.shrugUpper, g("mouthShrugUpper", 0.08), dt);
-        stepSpring(rig.shrugLower, g("mouthShrugLower", 0.08), dt);
-        stepSpring(rig.mouthLeft, g("mouthLeft", 0.08), dt);
-        stepSpring(rig.mouthRight, g("mouthRight", 0.08), dt);
-        stepSpring(rig.rollLower, g("mouthRollLower", 0.08), dt);
-        stepSpring(rig.rollUpper, g("mouthRollUpper", 0.08), dt);
-
-        // Cheeks
-        stepSpring(rig.cheekPuff, g("cheekPuff", 0.08), dt);
-        stepSpring(rig.cheekSquintL, g("cheekSquintLeft", 0.08), dt);
-        stepSpring(rig.cheekSquintR, g("cheekSquintRight", 0.08), dt);
+        // Smooth heavily
+        state.blinkL = lerp(state.blinkL, rawL, 0.4);
+        state.blinkR = lerp(state.blinkR, rawR, 0.4);
+        state.smile = lerp(state.smile, clamp(rawSmile * 1.5, 0, 1), 0.2);
+        state.sad = lerp(state.sad, clamp(rawSad * 2.0, 0, 1), 0.2);
+        state.jaw = lerp(state.jaw, rawJaw, 0.3);
       }
 
       if (results.faceLandmarks && results.faceLandmarks.length > 0) {
@@ -575,461 +215,95 @@
         const leftEye = lm[33];
         const rightEye = lm[263];
 
-        const rawX = clamp(deadzone((0.5 - nose.x) * 1.9, 0.06), -1, 1);
-        const rawY = clamp(deadzone((nose.y - 0.5) * 1.5, 0.06), -1, 1);
-        const rawTilt = clamp(deadzone(-Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x), 0.05), -0.65, 0.65);
+        const targetX = clamp(deadzone((0.5 - nose.x) * 2.0, 0.05), -1, 1);
+        const targetY = clamp(deadzone((nose.y - 0.5) * 1.5, 0.05), -1, 1);
+        const targetTilt = clamp(deadzone(-Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x), 0.05), -0.6, 0.6);
 
-        stepSpring(rig.headX, rawX, dt);
-        stepSpring(rig.headY, rawY, dt);
-        stepSpring(rig.headTilt, rawTilt, dt);
+        state.headX = lerp(state.headX, targetX, 0.15);
+        state.headY = lerp(state.headY, targetY, 0.15);
+        state.tilt = lerp(state.tilt, targetTilt, 0.15);
       }
     }
 
-    // =========================================================================
-    // MOOD CLASSIFIER & DYNAMIC HUE SHIFTER
-    // =========================================================================
-    function updateMoodColors(dt) {
-      const smile = (rig.smileL.value + rig.smileR.value) * 0.5;
-      const smirkDiff = Math.abs(rig.smileL.value - rig.smileR.value);
-      const frown = (rig.frownL.value + rig.frownR.value) * 0.5;
-      const browDown = (rig.browDownL.value + rig.browDownR.value) * 0.5;
-      const browDiff = Math.abs(rig.browOuterUpL.value - rig.browOuterUpR.value);
-      const surprise = clamp((rig.browInnerUp.value + (rig.wideL.value + rig.wideR.value) * 0.5) * 0.7, 0, 1);
-      const pucker = rig.pucker.value;
-      const puff = rig.cheekPuff.value;
-      const vol = rig.volume.value;
-      const jaw = rig.jawOpen.value;
-
-      let targetHue = 246;
-      let targetSat = 44;
-      let targetLight = 17;
-      let targetGlowHue = 230;
-      let eyeHue = 230;
-      let eyeSat = 0;
-      let label = "Idle";
-
-      if (vol > 0.68 && jaw > 0.25) {
-        label = browDown > 0.22 ? "Shouting!" : "Excited!";
-        targetHue = browDown > 0.22 ? 355 : 28;
-        targetSat = 82;
-        targetLight = 22 + vol * 9;
-        targetGlowHue = browDown > 0.22 ? 8 : 42;
-        eyeHue = targetGlowHue;
-        eyeSat = 20;
-      } else if (browDown > 0.3 && (frown > 0.12 || rig.sneerL.value + rig.sneerR.value > 0.2)) {
-        label = "Angry";
-        targetHue = 352;
-        targetSat = 74;
-        targetLight = 19 + browDown * 6;
-        targetGlowHue = 4;
-        eyeHue = 4;
-        eyeSat = 18;
-      } else if (browDown > 0.28) {
-        label = "Focused";
-        targetHue = 14;
-        targetSat = 58;
-        targetLight = 17;
-        targetGlowHue = 24;
-      } else if (puff > 0.35) {
-        label = "Puffy";
-        targetHue = 315;
-        targetSat = 56;
-        targetLight = 20;
-        targetGlowHue = 325;
-      } else if (pucker > 0.38) {
-        label = "Pucker";
-        targetHue = 330;
-        targetSat = 60;
-        targetLight = 20;
-        targetGlowHue = 335;
-      } else if (smirkDiff > 0.22) {
-        label = "Smirking";
-        targetHue = 165;
-        targetSat = 56;
-        targetLight = 18;
-        targetGlowHue = 158;
-      } else if (browDiff > 0.26) {
-        label = "Skeptical";
-        targetHue = 46;
-        targetSat = 55;
-        targetLight = 18;
-        targetGlowHue = 52;
-      } else if (surprise > 0.42) {
-        label = "Surprised";
-        targetHue = 278;
-        targetSat = 72;
-        targetLight = 22;
-        targetGlowHue = 290;
-      } else if (smile > 0.28) {
-        label = smile > 0.58 ? "Happy" : "Smiling";
-        targetHue = 188;
-        targetSat = 62;
-        targetLight = 19 + smile * 5;
-        targetGlowHue = 168;
-      } else if (frown > 0.25) {
-        label = "Sad";
-        targetHue = 216;
-        targetSat = 56;
-        targetLight = 14;
-        targetGlowHue = 210;
-      }
-
-      const speed = clamp(dt * 4.5, 0.02, 0.2);
-      colorState.hue = lerpHue(colorState.hue, targetHue, speed);
-      colorState.sat = lerp(colorState.sat, targetSat, speed);
-      colorState.light = lerp(colorState.light, targetLight + vol * 6, speed);
-      colorState.glowHue = lerpHue(colorState.glowHue, targetGlowHue, speed);
-      colorState.eyeTintHue = lerpHue(colorState.eyeTintHue, eyeHue, speed);
-      colorState.eyeTintSat = lerp(colorState.eyeTintSat, eyeSat, speed);
-
-      mood.label = label;
-      mood.energy = clamp(vol + surprise * 0.4 + smile * 0.3, 0, 1);
-
-      moodPill.textContent = label;
-      moodPill.style.borderColor = `hsla(${colorState.glowHue}, 85%, 70%, 0.42)`;
-      moodPill.style.color = `hsl(${colorState.glowHue}, 95%, 88%)`;
-    }
-
-    // =========================================================================
-    // LIQUID EYEBROWS (SUBTLE FLOATING ARCS ABOVE EYES)
-    // =========================================================================
-    function drawLiquidBrow(cx, cy, isLeft) {
-      const browDown = isLeft ? rig.browDownR.value : rig.browDownL.value;
-      const outerUp = isLeft ? rig.browOuterUpR.value : rig.browOuterUpL.value;
-      const innerUp = rig.browInnerUp.value;
-
-      // Keep brows subtle and only show strongly when active
-      const activity = clamp(browDown + outerUp + innerUp, 0, 1);
-      if (activity < 0.08) return;
-
-      const innerY = -innerUp * 26 + browDown * 28;
-      const outerY = -outerUp * 26 + browDown * 8;
-      const midY = (innerY + outerY) * 0.5 - 12 - rig.volume.value * 8;
-
-      const leftX = -56;
-      const rightX = 56;
-      const startY = isLeft ? outerY : innerY;
-      const endY = isLeft ? innerY : outerY;
-
+    function drawEye(cx, cy, isLeft) {
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.strokeStyle = `hsla(${colorState.eyeTintHue}, ${colorState.eyeTintSat}%, 98%, ${clamp(activity * 0.9, 0, 0.85)})`;
-      ctx.lineWidth = 10 + browDown * 4;
-      ctx.lineCap = "round";
-      ctx.beginPath();
-      ctx.moveTo(leftX, startY);
-      ctx.quadraticCurveTo(0, midY, rightX, endY);
-      ctx.stroke();
-      ctx.restore();
-    }
 
-    // =========================================================================
-    // LIQUID EYE RENDERER (ZERO SHAPE-POPPING)
-    // =========================================================================
-    function drawLiquidEye(cx, cy, baseW, baseH, isLeft) {
-      // Mirror left/right so it matches your reflection
-      const blink = isLeft ? rig.blinkR.value : rig.blinkL.value;
-      const wide = isLeft ? rig.wideR.value : rig.wideL.value;
-      const squint = isLeft ? rig.squintR.value : rig.squintL.value;
-      const browDown = isLeft ? rig.browDownR.value : rig.browDownL.value;
-      const smile = isLeft ? rig.smileR.value : rig.smileL.value;
-      const frown = isLeft ? rig.frownR.value : rig.frownL.value;
-      const cheekSquint = isLeft ? rig.cheekSquintR.value : rig.cheekSquintL.value;
-      const vol = rig.volume.value;
-
-      const volScale = 1 + vol * 0.14;
-      const w = (baseW + wide * 20 + squint * 10 + vol * 10) * volScale;
-      const h = (baseH + wide * 38 - squint * 28 + vol * 16) * volScale;
-
-      ctx.save();
-      ctx.translate(cx + rig.gazeX.value * 14, cy + rig.gazeY.value * 10);
-
-      // Cute resting inward angle + dynamic anger/sadness slant
-      const baseTilt = isLeft ? -0.07 : 0.07;
-      const angryTilt = isLeft ? browDown * 0.34 : -browDown * 0.34;
-      const sadTilt = isLeft ? -frown * 0.25 : frown * 0.25;
-      ctx.rotate(baseTilt + angryTilt + sadTilt);
-
-      // Clean eyelid clamp so blinks close gracefully without shrinking horizontally
+      const blink = isLeft ? state.blinkR : state.blinkL;
       const closed = clamp(blink, 0, 1);
-      const effH = Math.max(9, h * (1 - closed * 0.94));
-      const hw = w * 0.5;
-      const hh = effH * 0.5;
+      
+      const w = 82;
+      const h = 135;
+      const effH = Math.max(8, h * (1 - closed));
+      const hw = w / 2;
+      const hh = effH / 2;
 
-      // Liquid edge offsets
-      const happyLift = clamp(smile * 0.62 + cheekSquint * 0.35, 0, 0.72) * effH * (1 - closed * 0.75);
-      const topAngryDip = browDown * 0.36 * effH * (1 - closed);
-      const topSadDip = frown * 0.28 * effH * (1 - closed);
+      // Happy pushes the bottom up into a ^ crescent
+      const botLift = state.smile * hh * 1.4;
 
-      // Inner edge faces center (right for left eye, left for right eye)
-      const topLeftY = -hh + (isLeft ? topSadDip : topAngryDip);
-      const topRightY = -hh + (isLeft ? topAngryDip : topSadDip);
-      const bottomY = hh - happyLift;
+      // Sad pushes the top-outer corner down, and top-inner corner slightly up
+      const topOuterDip = state.sad * hh * 1.1;
+      const topInnerLift = state.sad * hh * 0.2;
 
-      // Fill eye
-      ctx.fillStyle = `hsl(${colorState.eyeTintHue}, ${colorState.eyeTintSat}%, 99%)`;
+      const tlY = -hh + (isLeft ? topInnerLift : topOuterDip);
+      const trY = -hh + (isLeft ? topOuterDip : topInnerLift);
+
+      // Subtle inward tilt for that cute default look
+      ctx.rotate(isLeft ? -0.06 : 0.06);
+
       ctx.beginPath();
       ctx.moveTo(-hw, 0);
-      ctx.bezierCurveTo(-hw, topLeftY, hw, topRightY, hw, 0);
-      ctx.bezierCurveTo(hw, bottomY, -hw, bottomY, -hw, 0);
-      ctx.closePath();
+      ctx.bezierCurveTo(-hw, tlY, hw, trY, hw, 0);
+      ctx.bezierCurveTo(hw, hh - botLift, -hw, hh - botLift, -hw, 0);
       ctx.fill();
 
-      // Subtle liquid glossy glint inside eye when open
-      if (closed < 0.55) {
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = `hsla(${colorState.glowHue}, 100%, 88%, ${0.22 * (1 - closed)})`;
-        ctx.beginPath();
-        ctx.ellipse(
-          rig.gazeX.value * 10 - hw * 0.22,
-          rig.gazeY.value * 8 - hh * 0.32,
-          hw * 0.32,
-          Math.max(8, hh * 0.28),
-          -0.25,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-        ctx.restore();
-      }
-
       ctx.restore();
     }
 
-    // =========================================================================
-    // ULTRA-EXPRESSIVE LIQUID MOUTH RIG
-    // =========================================================================
-    function drawLiquidMouth(cx, cy) {
-      // Mirrored side inputs so smirks & shifts match your reflection
-      const smileL = rig.smileR.value;
-      const smileR = rig.smileL.value;
-      const frownL = rig.frownR.value;
-      const frownR = rig.frownL.value;
-      const stretchL = rig.stretchR.value;
-      const stretchR = rig.stretchL.value;
-      const sneerL = rig.sneerR.value;
-      const sneerR = rig.sneerL.value;
-      const upperUp = (rig.upperUpL.value + rig.upperUpR.value) * 0.5;
-      const lowerDown = (rig.lowerDownL.value + rig.lowerDownR.value) * 0.5;
-
-      const vol = rig.volume.value;
-      const jaw = clamp(Math.max(rig.jawOpen.value, vol * 0.85), 0, 1);
-      const pucker = rig.pucker.value;
-      const funnel = rig.funnel.value;
-      const press = (rig.pressL.value + rig.pressR.value) * 0.5;
-      const cheekPuff = rig.cheekPuff.value;
-
-      // Lateral jaw & mouth shift
-      const shiftX = (rig.mouthR ? 0 : (rig.mouthLeft.value - rig.mouthRight.value) * 32) +
-                     (rig.jawLeft.value - rig.jawRight.value) * 20;
-
-      // Corner vertical offsets (independent left vs right for smirks!)
-      const cornerLY = -(smileL * 38) + (frownL * 30) - (sneerL * 14) + (rig.shrugLower.value * 10);
-      const cornerRY = -(smileR * 38) + (frownR * 30) - (sneerR * 14) + (rig.shrugLower.value * 10);
-
-      // Mouth width blends smoothly between resting dot -> wide grin/stretch -> narrow pucker
-      const smileAvg = (smileL + smileR) * 0.5;
-      const stretchAvg = (stretchL + stretchR) * 0.5;
-      const frownAvg = (frownL + frownR) * 0.5;
-
-      const baseWidth = 24
-        + smileAvg * 86
-        + stretchAvg * 56
-        + frownAvg * 42
-        + jaw * 46
-        + cheekPuff * 28
-        - pucker * 16
-        - press * 18;
-      const hw = clamp(baseWidth * 0.5, 10, 108);
-
-      // Mouth height & opening
-      const openH = clamp(
-        jaw * 68 + funnel * 28 + upperUp * 14 + lowerDown * 16 + pucker * 18 + vol * 24 - press * 18,
-        0,
-        92
-      );
-
-      // Upper & lower lip arch offsets
-      const upperCenterY = -openH * 0.42 - upperUp * 14 + (rig.shrugUpper.value * 8) + (smileAvg * 6) - (frownAvg * 14);
-      const lowerCenterY = openH * 0.58 + lowerDown * 14 + (smileAvg * 16) - (frownAvg * 10);
-
-      // Midpoint bias for organic sneers & smirks
-      const sneerBias = (sneerR - sneerL) * 14;
-
-      ctx.save();
-      ctx.translate(cx + shiftX, cy + jaw * 12);
-
-      // Subtle cheek puff orbs when puffing cheeks
-      if (cheekPuff > 0.14) {
-        ctx.fillStyle = `hsla(${colorState.glowHue}, 90%, 92%, ${cheekPuff * 0.28})`;
-        const puffR = 16 + cheekPuff * 22;
-        ctx.beginPath();
-        ctx.arc(-hw - 26, -12, puffR, 0, Math.PI * 2);
-        ctx.arc(hw + 26, -12, puffR, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // Draw continuous closed OR open liquid mouth
-      if (openH > 14) {
-        // Build outer glowing lip path
-        ctx.beginPath();
-        ctx.moveTo(-hw, cornerLY);
-        ctx.bezierCurveTo(
-          -hw * 0.45, upperCenterY - sneerBias,
-          hw * 0.45, upperCenterY + sneerBias,
-          hw, cornerRY
-        );
-        ctx.bezierCurveTo(
-          hw * 0.45, lowerCenterY,
-          -hw * 0.45, lowerCenterY,
-          -hw, cornerLY
-        );
-        ctx.closePath();
-
-        // Fill mouth cavity with soft luminous inner gradient
-        const mouthGrad = ctx.createLinearGradient(0, upperCenterY, 0, lowerCenterY);
-        mouthGrad.addColorStop(0, `hsl(${colorState.eyeTintHue}, ${colorState.eyeTintSat}%, 98%)`);
-        mouthGrad.addColorStop(0.55, `hsla(${colorState.glowHue}, 70%, 84%, 0.94)`);
-        mouthGrad.addColorStop(1, `hsl(${colorState.eyeTintHue}, ${colorState.eyeTintSat}%, 96%)`);
-        ctx.fillStyle = mouthGrad;
-        ctx.fill();
-
-        // Inner depth details (dark cavity + tongue/teeth accent when wide open)
-        if (openH > 26) {
-          ctx.save();
-          ctx.clip();
-
-          // Darkened inner hollow for 3D depth
-          ctx.fillStyle = `hsla(${colorState.hue}, ${colorState.sat + 15}%, 12%, 0.48)`;
-          ctx.beginPath();
-          ctx.ellipse(0, (upperCenterY + lowerCenterY) * 0.5 + 4, hw * 0.72, openH * 0.4, 0, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Animated tongue bump when mouth opens wide or yells
-          const tongueLift = clamp((jaw - 0.18) * 1.4, 0, 1);
-          if (tongueLift > 0.05) {
-            ctx.fillStyle = `hsla(${(colorState.glowHue + 340) % 360}, 75%, 78%, ${0.42 * tongueLift})`;
-            ctx.beginPath();
-            ctx.ellipse(0, lowerCenterY - openH * 0.06, hw * 0.48, openH * 0.28 * tongueLift, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Clean upper tooth-band glint on big grin or open mouth
-          if (smileAvg > 0.22 || upperUp > 0.25) {
-            ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
-            ctx.fillRect(-hw * 0.58, upperCenterY - 2, hw * 1.16, Math.min(12, openH * 0.2));
-          }
-
-          ctx.restore();
-        }
-      } else {
-        // Smooth glowing continuous lip stroke (resting dot -> smirk -> wide smile -> frown -> pressed line)
-        const strokeW = lerp(20, 11, clamp(smileAvg + frownAvg + stretchAvg + press * 0.8, 0, 1));
-        const midY = (cornerLY + cornerRY) * 0.5 + (smileAvg * 20) - (frownAvg * 18) + (rig.rollLower.value * 8);
-
-        ctx.strokeStyle = `hsl(${colorState.eyeTintHue}, ${colorState.eyeTintSat}%, 99%)`;
-        ctx.lineWidth = strokeW;
-        ctx.lineCap = "round";
-        ctx.lineJoin = "round";
-
-        ctx.beginPath();
-        ctx.moveTo(-hw, cornerLY);
-        ctx.quadraticCurveTo(sneerBias, midY, hw, cornerRY);
-        ctx.stroke();
-      }
-
-      ctx.restore();
-    }
-
-    // =========================================================================
-    // MAIN RENDER LOOP
-    // =========================================================================
-    function drawRobot(dt) {
+    function drawRobot() {
       const w = canvas.width;
       const h = canvas.height;
-      const cx = w * 0.5;
-      const cy = h * 0.5;
+      const cx = w / 2;
+      const cy = h / 2;
 
-      updateMoodColors(dt);
+      // Clear pitch black background
+      ctx.clearRect(0, 0, w, h);
 
-      // Subtle living breathing motion
-      const t = (performance.now() - startTime) / 1000;
-      const idleFloatY = Math.sin(t * 2.0) * 5.5;
-      const idleScale = 1 + Math.sin(t * 1.4) * 0.01 + rig.volume.value * 0.04;
+      // Shifts from White (0) to Purple (260) based on sadness
+      const hue = lerp(0, 260, state.sad);
+      const sat = lerp(0, 100, state.sad);
+      const lit = lerp(100, 78, state.sad);
+      
+      ctx.fillStyle = `hsl(${hue}, ${sat}%, ${lit}%)`;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.shadowBlur = 18;
 
-      // Dynamic radial screen glow
-      const bgGrad = ctx.createRadialGradient(cx, cy - 60, 35, cx, cy, w * 0.56);
-      bgGrad.addColorStop(0, `hsl(${colorState.hue}, ${colorState.sat}%, ${colorState.light + 12}%)`);
-      bgGrad.addColorStop(0.62, `hsl(${colorState.hue}, ${colorState.sat * 0.85}%, ${colorState.light * 0.52}%)`);
-      bgGrad.addColorStop(1, "#040408");
+      ctx.save();
+      ctx.translate(cx + state.headX * 80, cy + state.headY * 60);
+      ctx.rotate(state.tilt * 0.4);
 
-      ctx.fillStyle = bgGrad;
+      // Draw exact minimalist eyes
+      const eyeOffsetX = 120;
+      const eyeOffsetY = -20;
+      drawEye(-eyeOffsetX, eyeOffsetY, true);
+      drawEye(eyeOffsetX, eyeOffsetY, false);
+
+      // Draw exact tiny dot mouth (moves down slightly when you open jaw)
+      const mouthY = 140 + state.jaw * 16;
       ctx.beginPath();
-      ctx.arc(cx, cy, w * 0.5, 0, Math.PI * 2);
+      ctx.arc(0, mouthY, 8, 0, Math.PI * 2);
       ctx.fill();
 
-      // Clip interior effects inside circle
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, w * 0.5, 0, Math.PI * 2);
-      ctx.clip();
-
-      // Voice-reactive aura particles
-      updateAndDrawParticles(dt, cx, cy);
-
-      // Main face transform (stabilized head pose + voice pulse)
-      ctx.save();
-      ctx.translate(cx + rig.headX.value * 82, cy + rig.headY.value * 62 + idleFloatY);
-      ctx.rotate(rig.headTilt.value * 0.36);
-      ctx.scale(idleScale, idleScale);
-
-      // Dynamic face bloom
-      ctx.shadowColor = `hsla(${colorState.glowHue}, 100%, 82%, ${0.82 + rig.volume.value * 0.18})`;
-      ctx.shadowBlur = 26 + rig.volume.value * 30;
-
-      const eyeOffsetX = 118;
-      const eyeOffsetY = -28 - rig.browInnerUp.value * 14 + ((rig.browDownL.value + rig.browDownR.value) * 8);
-
-      // Subtle floating brows
-      drawLiquidBrow(-eyeOffsetX, eyeOffsetY - 122, true);
-      drawLiquidBrow(eyeOffsetX, eyeOffsetY - 122, false);
-
-      // Eyes
-      drawLiquidEye(-eyeOffsetX, eyeOffsetY, 134, 214, true);
-      drawLiquidEye(eyeOffsetX, eyeOffsetY, 134, 214, false);
-
-      // Ultra-expressive mouth
-      drawLiquidMouth(0, 148 + rig.jawOpen.value * 12);
-
       ctx.restore();
-      ctx.restore();
-
-      // Outer glossy glass rim light
-      ctx.strokeStyle = `hsla(${colorState.glowHue}, 92%, 74%, ${0.26 + rig.volume.value * 0.4})`;
-      ctx.lineWidth = 6;
-      ctx.beginPath();
-      ctx.arc(cx, cy, w * 0.5 - 3, 0, Math.PI * 2);
-      ctx.stroke();
     }
 
     function loop() {
       if (!running) return;
-      const now = performance.now();
-      // Clamp dt to protect springs if tab pauses
-      const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
-      lastFrameTime = now;
-
-      if (video.readyState >= 2) {
-        updateTracking(dt);
-      }
-      drawRobot(dt);
+      if (video.readyState >= 2) updateTracking();
+      drawRobot();
       requestAnimationFrame(loop);
     }
 
-    // =========================================================================
-    // VIDEO + AUDIO RECORDER
-    // =========================================================================
     function toggleRecording() {
       if (!mediaRecorder || mediaRecorder.state === "inactive") {
         recordedChunks = [];
@@ -1037,57 +311,34 @@
 
         const canvasStream = canvas.captureStream(30);
         const audioTracks = micStream ? micStream.getAudioTracks() : [];
-        const combinedStream = new MediaStream([
-          ...canvasStream.getVideoTracks(),
-          ...audioTracks
-        ]);
+        const combinedStream = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
 
-        let options = {};
-        if (MediaRecorder.isTypeSupported("video/mp4")) {
-          options = { mimeType: "video/mp4" };
-        } else if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
-          options = { mimeType: "video/webm;codecs=vp8,opus" };
-        }
-
+        let options = MediaRecorder.isTypeSupported("video/mp4") ? { mimeType: "video/mp4" } : { mimeType: "video/webm;codecs=vp8,opus" };
         mediaRecorder = new MediaRecorder(combinedStream, options);
 
-        mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
-        };
-
+        mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
         mediaRecorder.onstop = () => {
           const blob = new Blob(recordedChunks, { type: options.mimeType || "video/mp4" });
-          const url = URL.createObjectURL(blob);
-          downloadLink.href = url;
-          downloadLink.download = `robot-clip-${Date.now()}.${
-            (options.mimeType || "").includes("webm") ? "webm" : "mp4"
-          }`;
+          downloadLink.href = URL.createObjectURL(blob);
+          downloadLink.download = `robot-${Date.now()}.${options.mimeType.includes("webm") ? "webm" : "mp4"}`;
           downloadLink.style.display = "inline-block";
-          statusText.textContent = "Clip ready! Tap below to save.";
+          recordBtn.textContent = "● Record Clip";
+          recordBtn.classList.remove("recording");
         };
 
         mediaRecorder.start();
         recordBtn.textContent = "■ Stop Recording";
         recordBtn.classList.add("recording");
-        statusText.textContent = "Recording...";
       } else {
         mediaRecorder.stop();
-        recordBtn.textContent = "● Record Clip";
-        recordBtn.classList.remove("recording");
       }
     }
-
-    toggleHudBtn.addEventListener("click", () => {
-      hudVisible = !hudVisible;
-      hudBox.style.display = hudVisible ? "flex" : "none";
-      toggleHudBtn.textContent = hudVisible ? "Hide HUD" : "Show HUD";
-    });
 
     startBtn.addEventListener("click", startCamera);
     recordBtn.addEventListener("click", toggleRecording);
 
-    // Draw idle screen immediately
-    drawRobot(0.016);
+    // Initial draw
+    drawRobot();
   </script>
 </body>
 </html>
