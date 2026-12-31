@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Mini Robot Face Tracker</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: #05050a;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      overflow: hidden;
+      touch-action: manipulation;
+    }
+
+    #canvas-container {
+      position: relative;
+      width: 90vw;
+      max-width: 420px;
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      box-shadow: 0 0 40px rgba(80, 90, 255, 0.25);
+    }
+
+    /* Hidden video element for face tracking */
+    #webcam {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #status {
+      margin-top: 20px;
+      font-size: 14px;
+      color: #888ea8;
+      min-height: 20px;
+      text-align: center;
+    }
+
+    .controls {
+      margin-top: 24px;
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    button {
+      padding: 14px 24px;
+      font-size: 16px;
+      font-weight: 600;
+      border: none;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.2s ease;
+    }
+
+    button:active {
+      transform: scale(0.95);
+    }
+
+    #startBtn {
+      background-color: #ffffff;
+      color: #05050a;
+    }
+
+    #recordBtn {
+      background-color: #ff3b30;
+      color: #ffffff;
+      display: none;
+    }
+
+    #recordBtn.recording {
+      background-color: #2c2c2e;
+      border: 2px solid #ff3b30;
+      animation: pulse 1.2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0.6); }
+      70% { box-shadow: 0 0 0 12px rgba(255, 59, 48, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 59, 48, 0); }
+    }
+
+    #downloadLink {
+      display: none;
+      margin-top: 16px;
+      color: #64d2ff;
+      text-decoration: none;
+      font-size: 15px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border: 1px solid #64d2ff;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container">
+    <canvas id="robotCanvas" width="720" height="720"></canvas>
+  </div>
+
+  <video id="webcam" autoplay playsinline muted></video>
+
+  <div id="status">Tap "Start Camera" to wake up the robot</div>
+
+  <div class="controls">
+    <button id="startBtn">Start Camera</button>
+    <button id="recordBtn">● Record Clip</button>
+  </div>
+
+  <a id="downloadLink" download="robot-clip.mp4">Save Video Clip</a>
+
+  <!-- Load MediaPipe Vision Tasks directly from CDN (No API Key needed) -->
+  <script type="module">
+    import {
+      FaceLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+
+    const video = document.getElementById("webcam");
+    const canvas = document.getElementById("robotCanvas");
+    const ctx = canvas.getContext("2d");
+    const statusText = document.getElementById("status");
+    const startBtn = document.getElementById("startBtn");
+    const recordBtn = document.getElementById("recordBtn");
+    const downloadLink = document.getElementById("downloadLink");
+
+    let faceLandmarker;
+    let running = false;
+    let mediaRecorder;
+    let recordedChunks = [];
+    let micStream = null;
+
+    // Smooth animation state
+    let state = {
+      leftBlink: 0,
+      rightBlink: 0,
+      jawOpen: 0,
+      headX: 0,
+      headY: 0,
+      headTilt: 0,
+      smile: 0
+    };
+
+    const lerp = (a, b, t) => a + (b - a) * t;
+
+    async function initFaceLandmarker() {
+      statusText.textContent = "Loading face tracker...";
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          delegate: "GPU"
+        },
+        outputFaceBlendshapes: true,
+        outputFacialTransformationMatrixes: true,
+        runningMode: "VIDEO",
+        numFaces: 1
+      });
+      statusText.textContent = "Ready! Starting camera...";
+    }
+
+    async function startCamera() {
+      startBtn.disabled = true;
+      try {
+        if (!faceLandmarker) await initFaceLandmarker();
+
+        // Request front camera and microphone (for recording voice with the robot!)
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: 640, height: 480 },
+          audio: true
+        });
+
+        video.srcObject = stream;
+        micStream = stream;
+
+        video.addEventListener("loadeddata", () => {
+          running = true;
+          startBtn.style.display = "none";
+          recordBtn.style.display = "inline-block";
+          statusText.textContent = "Tracking active";
+          loop();
+        });
+      } catch (err) {
+        console.error(err);
+        statusText.textContent = "Camera/Mic permission denied or unavailable.";
+        startBtn.disabled = false;
+      }
+    }
+
+    function drawRobot() {
+      const w = canvas.width;
+      const h = canvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+
+      // Deep dark purple/blue radial background matching the screenshot
+      const bgGrad = ctx.createRadialGradient(cx, cy - 60, 40, cx, cy, w * 0.55);
+      bgGrad.addColorStop(0, "#242240");
+      bgGrad.addColorStop(0.6, "#10101e");
+      bgGrad.addColorStop(1, "#05050a");
+
+      ctx.fillStyle = bgGrad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, w / 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle glossy rim light around the circle edge
+      ctx.strokeStyle = "rgba(130, 140, 255, 0.25)";
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      ctx.save();
+      // Apply head movement & tilt
+      ctx.translate(cx + state.headX * 90, cy + state.headY * 70);
+      ctx.rotate(state.headTilt * 0.6);
+
+      // Glowing white eyes settings
+      ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "rgba(210, 220, 255, 0.9)";
+      ctx.shadowBlur = 35;
+
+      const eyeOffsetX = 115;
+      const eyeOffsetY = -20;
+      const baseEyeW = 72;
+      const baseEyeH = 118;
+
+      // Left Eye (mirrored so it feels like a mirror)
+      const leftH = Math.max(10, baseEyeH * (1 - state.rightBlink * 1.15));
+      const leftW = baseEyeW + state.smile * 12;
+      ctx.save();
+      ctx.translate(-eyeOffsetX, eyeOffsetY);
+      ctx.rotate(-0.14); // Slight cute inward tilt like the screenshot
+      ctx.beginPath();
+      ctx.ellipse(0, 0, leftW, leftH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Right Eye
+      const rightH = Math.max(10, baseEyeH * (1 - state.leftBlink * 1.15));
+      const rightW = baseEyeW + state.smile * 12;
+      ctx.save();
+      ctx.translate(eyeOffsetX, eyeOffsetY);
+      ctx.rotate(0.14);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rightW, rightH, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Dot Mouth (grows bigger when you talk / open your mouth)
+      const mouthBaseY = 145;
+      const mouthW = 9 + state.jawOpen * 36 + state.smile * 12;
+      const mouthH = 9 + state.jawOpen * 42;
+      ctx.beginPath();
+      ctx.ellipse(0, mouthBaseY, mouthW, mouthH, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function updateTracking() {
+      const results = faceLandmarker.detectForVideo(video, performance.now());
+      if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
+        const shapes = results.faceBlendshapes[0].categories;
+        const getScore = (name) => {
+          const item = shapes.find((s) => s.categoryName === name);
+          return item ? item.score : 0;
+        };
+
+        const rawLeftBlink = getScore("eyeBlinkLeft");
+        const rawRightBlink = getScore("eyeBlinkRight");
+        const rawJawOpen = getScore("jawOpen");
+        const rawSmile = (getScore("mouthSmileLeft") + getScore("mouthSmileRight")) / 2;
+
+        // Smooth values
+        state.leftBlink = lerp(state.leftBlink, rawLeftBlink, 0.45);
+        state.rightBlink = lerp(state.rightBlink, rawRightBlink, 0.45);
+        state.jawOpen = lerp(state.jawOpen, rawJawOpen, 0.4);
+        state.smile = lerp(state.smile, rawSmile, 0.3);
+      }
+
+      if (results.faceLandmarks && results.faceLandmarks.length > 0) {
+        const lm = results.faceLandmarks[0];
+        // Nose tip (landmark 1) for X/Y position
+        const nose = lm[1];
+        const targetX = (0.5 - nose.x) * 2.2; // Mirror X
+        const targetY = (nose.y - 0.5) * 1.8;
+
+        // Eye corners for head tilt angle
+        const leftEye = lm[33];
+        const rightEye = lm[263];
+        const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
+
+        state.headX = lerp(state.headX, targetX, 0.2);
+        state.headY = lerp(state.headY, targetY, 0.2);
+        state.headTilt = lerp(state.headTilt, -angle, 0.2);
+      }
+    }
+
+    function loop() {
+      if (!running) return;
+      if (video.readyState >= 2) {
+        updateTracking();
+      }
+      drawRobot();
+      requestAnimationFrame(loop);
+    }
+
+    // Recording Logic (Canvas Video + Microphone Audio)
+    function toggleRecording() {
+      if (!mediaRecorder || mediaRecorder.state === "inactive") {
+        recordedChunks = [];
+        downloadLink.style.display = "none";
+
+        // Capture the robot canvas at 30fps
+        const canvasStream = canvas.captureStream(30);
+
+        // Combine canvas video with microphone audio
+        const audioTracks = micStream ? micStream.getAudioTracks() : [];
+        const combinedStream = new MediaStream([
+          ...canvasStream.getVideoTracks(),
+          ...audioTracks
+        ]);
+
+        // Pick best supported format for iPhone Safari
+        let options = {};
+        if (MediaRecorder.isTypeSupported("video/mp4")) {
+          options = { mimeType: "video/mp4" };
+        } else if (MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus")) {
+          options = { mimeType: "video/webm;codecs=vp8,opus" };
+        }
+
+        mediaRecorder = new MediaRecorder(combinedStream, options);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) {
+            recordedChunks.push(e.data);
+          }
+        };
+
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(recordedChunks, {
+            type: options.mimeType || "video/mp4"
+          });
+          const url = URL.createObjectURL(blob);
+          downloadLink.href = url;
+          downloadLink.download = `robot-clip-${Date.now()}.${
+            (options.mimeType || "").includes("webm") ? "webm" : "mp4"
+          }`;
+          downloadLink.style.display = "inline-block";
+          statusText.textContent = "Clip ready! Tap below to save.";
+        };
+
+        mediaRecorder.start();
+        recordBtn.textContent = "■ Stop Recording";
+        recordBtn.classList.add("recording");
+        statusText.textContent = "Recording...";
+      } else {
+        mediaRecorder.stop();
+        recordBtn.textContent = "● Record Clip";
+        recordBtn.classList.remove("recording");
+      }
+    }
+
+    startBtn.addEventListener("click", startCamera);
+    recordBtn.addEventListener("click", toggleRecording);
+
+    // Draw idle robot face immediately on load
+    drawRobot();
+  </script>
+</body>
+</html>
