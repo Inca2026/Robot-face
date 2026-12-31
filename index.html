@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Mini Robot Face Tracker</title>
+  <title>Mini Robot Face Tracker v2</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -33,10 +33,9 @@
       width: 100%;
       height: 100%;
       border-radius: 50%;
-      box-shadow: 0 0 40px rgba(80, 90, 255, 0.25);
+      box-shadow: 0 0 45px rgba(90, 100, 255, 0.25);
     }
 
-    /* Hidden video element for face tracking */
     #webcam {
       position: absolute;
       width: 1px;
@@ -71,9 +70,7 @@
       transition: transform 0.1s ease, background-color 0.2s ease;
     }
 
-    button:active {
-      transform: scale(0.95);
-    }
+    button:active { transform: scale(0.95); }
 
     #startBtn {
       background-color: #ffffff;
@@ -128,7 +125,6 @@
 
   <a id="downloadLink" download="robot-clip.mp4">Save Video Clip</a>
 
-  <!-- Load MediaPipe Vision Tasks directly from CDN (No API Key needed) -->
   <script type="module">
     import {
       FaceLandmarker,
@@ -148,18 +144,27 @@
     let mediaRecorder;
     let recordedChunks = [];
     let micStream = null;
+    let startTime = performance.now();
 
-    // Smooth animation state
+    // Smoothed expression & position state
     let state = {
       leftBlink: 0,
       rightBlink: 0,
       jawOpen: 0,
+      smile: 0,
+      browUp: 0,
+      browDown: 0,
       headX: 0,
       headY: 0,
-      headTilt: 0,
-      smile: 0
+      headTilt: 0
     };
 
+    // Deadzone helper to kill tiny micro-jitters
+    function deadzone(val, threshold) {
+      return Math.abs(val) < threshold ? 0 : val;
+    }
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const lerp = (a, b, t) => a + (b - a) * t;
 
     async function initFaceLandmarker() {
@@ -174,7 +179,7 @@
           delegate: "GPU"
         },
         outputFaceBlendshapes: true,
-        outputFacialTransformationMatrixes: true,
+        outputFacialTransformationMatrixes: false,
         runningMode: "VIDEO",
         numFaces: 1
       });
@@ -186,7 +191,6 @@
       try {
         if (!faceLandmarker) await initFaceLandmarker();
 
-        // Request front camera and microphone (for recording voice with the robot!)
         const stream = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: "user", width: 640, height: 480 },
           audio: true
@@ -209,16 +213,56 @@
       }
     }
 
+    // Draws a crisp, expressive robot eye with rounded corners, happy arch, and angry slant
+    function drawEye(x, y, w, h, blinkAmount, isLeft) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Subtle inward tilt like the original robot
+      const baseTilt = isLeft ? -0.1 : 0.1;
+      // Angry/focused brow tilts the top inward
+      const angryTilt = isLeft ? state.browDown * 0.35 : -state.browDown * 0.35;
+      ctx.rotate(baseTilt + angryTilt);
+
+      // Clean blink mapping (no stretch/bounce, just closes smoothly to a line)
+      const closed = clamp(blinkAmount, 0, 1);
+      const effectiveH = Math.max(8, h * (1 - closed * 0.94));
+
+      // Happy squint pushes the bottom upward into a cute curve
+      const happyCurve = state.smile * 28 * (1 - closed);
+
+      ctx.beginPath();
+      const hw = w / 2;
+      const hh = effectiveH / 2;
+
+      if (happyCurve > 12) {
+        // Cute happy crescent arch (^ ^)
+        ctx.moveTo(-hw, hh * 0.4);
+        ctx.quadraticCurveTo(0, -hh - happyCurve * 0.3, hw, hh * 0.4);
+        ctx.quadraticCurveTo(0, -hh * 0.15 + happyCurve * 0.25, -hw, hh * 0.4);
+      } else {
+        // Classic glowing pill/oval eye
+        ctx.roundRect(-hw, -hh, w, effectiveH, Math.min(hw, hh));
+      }
+
+      ctx.fill();
+      ctx.restore();
+    }
+
     function drawRobot() {
       const w = canvas.width;
       const h = canvas.height;
       const cx = w / 2;
       const cy = h / 2;
 
-      // Deep dark purple/blue radial background matching the screenshot
+      // Subtle breathing float so he always feels alive
+      const t = (performance.now() - startTime) / 1000;
+      const idleFloatY = Math.sin(t * 2.2) * 5;
+
+      // Deep dark purple/blue radial background
       const bgGrad = ctx.createRadialGradient(cx, cy - 60, 40, cx, cy, w * 0.55);
-      bgGrad.addColorStop(0, "#242240");
-      bgGrad.addColorStop(0.6, "#10101e");
+      bgGrad.addColorStop(0, "#262348");
+      bgGrad.addColorStop(0.6, "#101020");
       bgGrad.addColorStop(1, "#05050a");
 
       ctx.fillStyle = bgGrad;
@@ -226,61 +270,63 @@
       ctx.arc(cx, cy, w / 2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Subtle glossy rim light around the circle edge
-      ctx.strokeStyle = "rgba(130, 140, 255, 0.25)";
+      // Glossy rim light
+      ctx.strokeStyle = "rgba(130, 145, 255, 0.28)";
       ctx.lineWidth = 6;
       ctx.stroke();
 
       ctx.save();
-      // Apply head movement & tilt
-      ctx.translate(cx + state.headX * 90, cy + state.headY * 70);
-      ctx.rotate(state.headTilt * 0.6);
+      ctx.translate(cx + state.headX * 85, cy + state.headY * 65 + idleFloatY);
+      ctx.rotate(state.headTilt * 0.45);
 
-      // Glowing white eyes settings
+      // Glowing white settings
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "rgba(210, 220, 255, 0.9)";
-      ctx.shadowBlur = 35;
+      ctx.shadowColor = "rgba(210, 225, 255, 0.92)";
+      ctx.shadowBlur = 32;
 
-      const eyeOffsetX = 115;
-      const eyeOffsetY = -20;
-      const baseEyeW = 72;
-      const baseEyeH = 118;
+      // Eye size reacts to raised eyebrows (surprised)
+      const surpriseBoost = state.browUp * 28;
+      const eyeW = 136 + state.browUp * 12;
+      const eyeH = 220 + surpriseBoost;
+      const eyeOffsetX = 112;
+      const eyeOffsetY = -22 - state.browUp * 16 + state.browDown * 14;
 
-      // Left Eye (mirrored so it feels like a mirror)
-      const leftH = Math.max(10, baseEyeH * (1 - state.rightBlink * 1.15));
-      const leftW = baseEyeW + state.smile * 12;
-      ctx.save();
-      ctx.translate(-eyeOffsetX, eyeOffsetY);
-      ctx.rotate(-0.14); // Slight cute inward tilt like the screenshot
-      ctx.beginPath();
-      ctx.ellipse(0, 0, leftW, leftH, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Mirrored blinks so it matches your reflection
+      drawEye(-eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.rightBlink, true);
+      drawEye(eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.leftBlink, false);
 
-      // Right Eye
-      const rightH = Math.max(10, baseEyeH * (1 - state.leftBlink * 1.15));
-      const rightW = baseEyeW + state.smile * 12;
-      ctx.save();
-      ctx.translate(eyeOffsetX, eyeOffsetY);
-      ctx.rotate(0.14);
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rightW, rightH, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // Expressive Dot Mouth (opens when talking, curves slightly when smiling)
+      const mouthY = 148 + state.jawOpen * 8;
+      const mouthOpen = state.jawOpen;
 
-      // Dot Mouth (grows bigger when you talk / open your mouth)
-      const mouthBaseY = 145;
-      const mouthW = 9 + state.jawOpen * 36 + state.smile * 12;
-      const mouthH = 9 + state.jawOpen * 42;
-      ctx.beginPath();
-      ctx.ellipse(0, mouthBaseY, mouthW, mouthH, 0, 0, Math.PI * 2);
-      ctx.fill();
+      if (mouthOpen > 0.08) {
+        // Talking / surprised open O-mouth
+        const mw = 14 + mouthOpen * 34;
+        const mh = 12 + mouthOpen * 42;
+        ctx.beginPath();
+        ctx.ellipse(0, mouthY, mw, mh, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (state.smile > 0.35) {
+        // Subtle cute smile curve
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 10;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.arc(0, mouthY - 12, 22 + state.smile * 10, 0.25 * Math.PI, 0.75 * Math.PI);
+        ctx.stroke();
+      } else {
+        // Classic resting dot mouth
+        ctx.beginPath();
+        ctx.arc(0, mouthY, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
 
     function updateTracking() {
       const results = faceLandmarker.detectForVideo(video, performance.now());
+
       if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
         const shapes = results.faceBlendshapes[0].categories;
         const getScore = (name) => {
@@ -288,33 +334,42 @@
           return item ? item.score : 0;
         };
 
-        const rawLeftBlink = getScore("eyeBlinkLeft");
-        const rawRightBlink = getScore("eyeBlinkRight");
-        const rawJawOpen = getScore("jawOpen");
-        const rawSmile = (getScore("mouthSmileLeft") + getScore("mouthSmileRight")) / 2;
+        // Crisp blink threshold removes micro-flutter
+        let rawL = getScore("eyeBlinkLeft");
+        let rawR = getScore("eyeBlinkRight");
+        rawL = rawL < 0.2 ? 0 : rawL > 0.6 ? 1 : (rawL - 0.2) / 0.4;
+        rawR = rawR < 0.2 ? 0 : rawR > 0.6 ? 1 : (rawR - 0.2) / 0.4;
 
-        // Smooth values
-        state.leftBlink = lerp(state.leftBlink, rawLeftBlink, 0.45);
-        state.rightBlink = lerp(state.rightBlink, rawRightBlink, 0.45);
-        state.jawOpen = lerp(state.jawOpen, rawJawOpen, 0.4);
-        state.smile = lerp(state.smile, rawSmile, 0.3);
+        const rawJaw = deadzone(getScore("jawOpen"), 0.08);
+        const rawSmile = deadzone((getScore("mouthSmileLeft") + getScore("mouthSmileRight")) / 2, 0.15);
+        const rawBrowUp = deadzone(getScore("browInnerUp"), 0.15);
+        const rawBrowDown = deadzone((getScore("browDownLeft") + getScore("browDownRight")) / 2, 0.15);
+
+        // Smooth interpolation
+        state.leftBlink = lerp(state.leftBlink, rawL, 0.5);
+        state.rightBlink = lerp(state.rightBlink, rawR, 0.5);
+        state.jawOpen = lerp(state.jawOpen, rawJaw, 0.35);
+        state.smile = lerp(state.smile, rawSmile, 0.18);
+        state.browUp = lerp(state.browUp, rawBrowUp, 0.2);
+        state.browDown = lerp(state.browDown, rawBrowDown, 0.2);
       }
 
       if (results.faceLandmarks && results.faceLandmarks.length > 0) {
         const lm = results.faceLandmarks[0];
-        // Nose tip (landmark 1) for X/Y position
         const nose = lm[1];
-        const targetX = (0.5 - nose.x) * 2.2; // Mirror X
-        const targetY = (nose.y - 0.5) * 1.8;
-
-        // Eye corners for head tilt angle
         const leftEye = lm[33];
         const rightEye = lm[263];
-        const angle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
 
-        state.headX = lerp(state.headX, targetX, 0.2);
-        state.headY = lerp(state.headY, targetY, 0.2);
-        state.headTilt = lerp(state.headTilt, -angle, 0.2);
+        // Deadzone stops the head from jittering when you sit still
+        const targetX = deadzone((0.5 - nose.x) * 2.1, 0.05);
+        const targetY = deadzone((nose.y - 0.5) * 1.6, 0.05);
+        const rawAngle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
+        const targetTilt = deadzone(-rawAngle, 0.04);
+
+        // Lower lerp values = super smooth, heavy, stabilized movement
+        state.headX = lerp(state.headX, targetX, 0.1);
+        state.headY = lerp(state.headY, targetY, 0.1);
+        state.headTilt = lerp(state.headTilt, targetTilt, 0.1);
       }
     }
 
@@ -327,23 +382,18 @@
       requestAnimationFrame(loop);
     }
 
-    // Recording Logic (Canvas Video + Microphone Audio)
     function toggleRecording() {
       if (!mediaRecorder || mediaRecorder.state === "inactive") {
         recordedChunks = [];
         downloadLink.style.display = "none";
 
-        // Capture the robot canvas at 30fps
         const canvasStream = canvas.captureStream(30);
-
-        // Combine canvas video with microphone audio
         const audioTracks = micStream ? micStream.getAudioTracks() : [];
         const combinedStream = new MediaStream([
           ...canvasStream.getVideoTracks(),
           ...audioTracks
         ]);
 
-        // Pick best supported format for iPhone Safari
         let options = {};
         if (MediaRecorder.isTypeSupported("video/mp4")) {
           options = { mimeType: "video/mp4" };
@@ -354,15 +404,11 @@
         mediaRecorder = new MediaRecorder(combinedStream, options);
 
         mediaRecorder.ondataavailable = (e) => {
-          if (e.data && e.data.size > 0) {
-            recordedChunks.push(e.data);
-          }
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
         };
 
         mediaRecorder.onstop = () => {
-          const blob = new Blob(recordedChunks, {
-            type: options.mimeType || "video/mp4"
-          });
+          const blob = new Blob(recordedChunks, { type: options.mimeType || "video/mp4" });
           const url = URL.createObjectURL(blob);
           downloadLink.href = url;
           downloadLink.download = `robot-clip-${Date.now()}.${
@@ -386,7 +432,6 @@
     startBtn.addEventListener("click", startCamera);
     recordBtn.addEventListener("click", toggleRecording);
 
-    // Draw idle robot face immediately on load
     drawRobot();
   </script>
 </body>
