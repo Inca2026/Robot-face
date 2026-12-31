@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Mini Robot Face Tracker v2</title>
+  <title>Mini Robot Face Tracker v3</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -33,7 +33,6 @@
       width: 100%;
       height: 100%;
       border-radius: 50%;
-      box-shadow: 0 0 45px rgba(90, 100, 255, 0.25);
     }
 
     #webcam {
@@ -144,28 +143,40 @@
     let mediaRecorder;
     let recordedChunks = [];
     let micStream = null;
+    let audioCtx, analyser, audioData;
     let startTime = performance.now();
 
-    // Smoothed expression & position state
-    let state = {
+    // Liquid spring-smoothed state (continuous values 0.0 -> 1.0)
+    const state = {
       leftBlink: 0,
       rightBlink: 0,
-      jawOpen: 0,
       smile: 0,
+      frown: 0,
+      jawOpen: 0,
+      pucker: 0,
       browUp: 0,
       browDown: 0,
+      squint: 0,
       headX: 0,
       headY: 0,
-      headTilt: 0
+      headTilt: 0,
+      volume: 0,
+      // Dynamic HSL color state for smooth hue shifts
+      hue: 245,
+      sat: 42,
+      light: 18,
+      glowHue: 230
     };
-
-    // Deadzone helper to kill tiny micro-jitters
-    function deadzone(val, threshold) {
-      return Math.abs(val) < threshold ? 0 : val;
-    }
 
     const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
     const lerp = (a, b, t) => a + (b - a) * t;
+    const deadzone = (v, th) => (Math.abs(v) < th ? 0 : v);
+
+    // Shortest-path angle lerp for smooth hue transitions
+    function lerpHue(current, target, t) {
+      let diff = ((target - current + 540) % 360) - 180;
+      return (current + diff * t + 360) % 360;
+    }
 
     async function initFaceLandmarker() {
       statusText.textContent = "Loading face tracker...";
@@ -186,6 +197,32 @@
       statusText.textContent = "Ready! Starting camera...";
     }
 
+    function setupAudio(stream) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const source = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        source.connect(analyser);
+        audioData = new Uint8Array(analyser.frequencyBinCount);
+      } catch (e) {
+        console.warn("Audio reactive disabled:", e);
+      }
+    }
+
+    function readVolume() {
+      if (!analyser || !audioData) return 0;
+      analyser.getByteTimeDomainData(audioData);
+      let sum = 0;
+      for (let i = 0; i < audioData.length; i++) {
+        const v = (audioData[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / audioData.length);
+      // Scale RMS into a punchy 0 -> 1 range
+      return clamp((rms - 0.015) * 6.5, 0, 1);
+    }
+
     async function startCamera() {
       startBtn.disabled = true;
       try {
@@ -198,12 +235,14 @@
 
         video.srcObject = stream;
         micStream = stream;
+        setupAudio(stream);
 
         video.addEventListener("loadeddata", () => {
+          if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
           running = true;
           startBtn.style.display = "none";
           recordBtn.style.display = "inline-block";
-          statusText.textContent = "Tracking active";
+          statusText.textContent = "Tracking active (voice + face)";
           loop();
         });
       } catch (err) {
@@ -213,40 +252,149 @@
       }
     }
 
-    // Draws a crisp, expressive robot eye with rounded corners, happy arch, and angry slant
-    function drawEye(x, y, w, h, blinkAmount, isLeft) {
+    /**
+     * Draws a single continuous, liquid-morphing robot eye using 4 smooth bezier corners.
+     * Because the geometry never switches between hard-coded shapes, every expression flows seamlessly.
+     */
+    function drawLiquidEye(cx, cy, w, h, blink, isLeft) {
       ctx.save();
-      ctx.translate(x, y);
+      ctx.translate(cx, cy);
 
-      // Subtle inward tilt like the original robot
-      const baseTilt = isLeft ? -0.1 : 0.1;
-      // Angry/focused brow tilts the top inward
-      const angryTilt = isLeft ? state.browDown * 0.35 : -state.browDown * 0.35;
-      ctx.rotate(baseTilt + angryTilt);
+      // Gentle voice pulse scaling
+      const volScale = 1 + state.volume * 0.14;
+      ctx.scale(volScale, volScale);
 
-      // Clean blink mapping (no stretch/bounce, just closes smoothly to a line)
-      const closed = clamp(blinkAmount, 0, 1);
-      const effectiveH = Math.max(8, h * (1 - closed * 0.94));
+      // Base inward cute slant + dynamic angry/sad slant
+      const baseTilt = isLeft ? -0.08 : 0.08;
+      const angryTilt = isLeft ? state.browDown * 0.32 : -state.browDown * 0.32;
+      const sadTilt = isLeft ? -state.frown * 0.24 : state.frown * 0.24;
+      ctx.rotate(baseTilt + angryTilt + sadTilt);
 
-      // Happy squint pushes the bottom upward into a cute curve
-      const happyCurve = state.smile * 28 * (1 - closed);
+      // Continuous eyelid height (clamped cleanly so blinks never bounce/stretch weird)
+      const closed = clamp(blink, 0, 1);
+      const effH = Math.max(10, h * (1 - closed * 0.93));
 
-      ctx.beginPath();
       const hw = w / 2;
-      const hh = effectiveH / 2;
+      const hh = effH / 2;
 
-      if (happyCurve > 12) {
-        // Cute happy crescent arch (^ ^)
-        ctx.moveTo(-hw, hh * 0.4);
-        ctx.quadraticCurveTo(0, -hh - happyCurve * 0.3, hw, hh * 0.4);
-        ctx.quadraticCurveTo(0, -hh * 0.15 + happyCurve * 0.25, -hw, hh * 0.4);
+      // Liquid morph modifiers:
+      // - smile lifts the bottom edge upward into a soft arc
+      // - browDown flattens/lowers the top inner corner
+      // - browUp pulls the top edge higher
+      const bottomLift = state.smile * 0.58 * effH * (1 - closed * 0.8);
+      const topFlatten = state.browDown * 0.34 * effH * (1 - closed);
+      const sadDroop = state.frown * 0.25 * effH * (1 - closed);
+
+      // Corners (inner edge faces center of face)
+      const innerSign = isLeft ? 1 : -1;
+
+      const topYLeft = -hh + (isLeft ? sadDroop : topFlatten);
+      const topYRight = -hh + (isLeft ? topFlatten : sadDroop);
+      const botY = hh - bottomLift;
+
+      // Draw smooth organic super-ellipse / liquid capsule
+      ctx.beginPath();
+      // Top curve
+      ctx.moveTo(-hw, 0);
+      ctx.bezierCurveTo(
+        -hw, topYLeft,
+        hw, topYRight,
+        hw, 0
+      );
+      // Bottom curve (pushes up smoothly when smiling)
+      ctx.bezierCurveTo(
+        hw, botY,
+        -hw, botY,
+        -hw, 0
+      );
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    /**
+     * Draws a continuous liquid-morphing mouth that transitions smoothly between:
+     * resting dot -> subtle smile -> sad frown -> pucker "o" -> talking/yelling "O"
+     */
+    function drawLiquidMouth(cx, cy) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Voice volume smoothly pushes mouth open even if webcam lags slightly
+      const openAmt = clamp(Math.max(state.jawOpen, state.volume * 0.72), 0, 1);
+      const smileAmt = state.smile;
+      const frownAmt = state.frown;
+      const puckerAmt = state.pucker;
+
+      // Interpolate width and height fluidly
+      const w = 18 + smileAmt * 62 + frownAmt * 38 + openAmt * 32 - puckerAmt * 8;
+      const h = 16 + openAmt * 54 + puckerAmt * 14 - smileAmt * 6;
+      const curveY = (smileAmt - frownAmt) * 34 * (1 - openAmt * 0.55);
+
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+
+      if (openAmt > 0.12 || puckerAmt > 0.35) {
+        // Open liquid bean/O shape that tilts subtly with mood
+        ctx.beginPath();
+        const hw = w / 2;
+        const hh = h / 2;
+        ctx.moveTo(-hw, 0);
+        ctx.bezierCurveTo(-hw, -hh + curveY * 0.25, hw, -hh + curveY * 0.25, hw, 0);
+        ctx.bezierCurveTo(hw, hh + curveY * 0.5, -hw, hh + curveY * 0.5, -hw, 0);
+        ctx.closePath();
+        ctx.fill();
       } else {
-        // Classic glowing pill/oval eye
-        ctx.roundRect(-hw, -hh, w, effectiveH, Math.min(hw, hh));
+        // Continuous glowing stroke that flows from dot -> smile -> frown
+        ctx.strokeStyle = ctx.fillStyle;
+        ctx.lineWidth = lerp(18, 12, Math.max(smileAmt, frownAmt));
+        ctx.beginPath();
+        ctx.moveTo(-w * 0.42, -curveY * 0.18);
+        ctx.quadraticCurveTo(0, curveY, w * 0.42, -curveY * 0.18);
+        ctx.stroke();
       }
 
-      ctx.fill();
       ctx.restore();
+    }
+
+    function updateMoodColors() {
+      // Blend target hues smoothly based on current expressions + voice energy
+      let targetHue = 245;     // Neutral indigo
+      let targetSat = 42;
+      let targetLight = 16;
+      let targetGlowHue = 230;
+
+      if (state.browDown > 0.25 || (state.volume > 0.65 && state.smile < 0.25)) {
+        // Mad / intense -> warm crimson red
+        targetHue = 352;
+        targetSat = 70;
+        targetLight = 19 + state.volume * 8;
+        targetGlowHue = 5;
+      } else if (state.smile > 0.3) {
+        // Happy -> vibrant teal / soft gold-cyan
+        targetHue = 190;
+        targetSat = 60;
+        targetLight = 18;
+        targetGlowHue = 165;
+      } else if (state.browUp > 0.35) {
+        // Surprised -> electric violet / magenta-blue
+        targetHue = 278;
+        targetSat = 68;
+        targetLight = 21;
+        targetGlowHue = 290;
+      } else if (state.frown > 0.3) {
+        // Sad -> cool deep blue
+        targetHue = 218;
+        targetSat = 52;
+        targetLight = 14;
+        targetGlowHue = 210;
+      }
+
+      state.hue = lerpHue(state.hue, targetHue, 0.08);
+      state.sat = lerp(state.sat, targetSat, 0.08);
+      state.light = lerp(state.light, targetLight + state.volume * 6, 0.1);
+      state.glowHue = lerpHue(state.glowHue, targetGlowHue, 0.08);
     }
 
     function drawRobot() {
@@ -255,14 +403,16 @@
       const cx = w / 2;
       const cy = h / 2;
 
-      // Subtle breathing float so he always feels alive
-      const t = (performance.now() - startTime) / 1000;
-      const idleFloatY = Math.sin(t * 2.2) * 5;
+      updateMoodColors();
 
-      // Deep dark purple/blue radial background
-      const bgGrad = ctx.createRadialGradient(cx, cy - 60, 40, cx, cy, w * 0.55);
-      bgGrad.addColorStop(0, "#262348");
-      bgGrad.addColorStop(0.6, "#101020");
+      // Subtle breathing float
+      const t = (performance.now() - startTime) / 1000;
+      const idleFloatY = Math.sin(t * 2.1) * 5;
+
+      // Dynamic hue-shifted radial background
+      const bgGrad = ctx.createRadialGradient(cx, cy - 50, 40, cx, cy, w * 0.56);
+      bgGrad.addColorStop(0, `hsl(${state.hue}, ${state.sat}%, ${state.light + 10}%)`);
+      bgGrad.addColorStop(0.62, `hsl(${state.hue}, ${state.sat * 0.8}%, ${state.light * 0.55}%)`);
       bgGrad.addColorStop(1, "#05050a");
 
       ctx.fillStyle = bgGrad;
@@ -270,88 +420,75 @@
       ctx.arc(cx, cy, w / 2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Glossy rim light
-      ctx.strokeStyle = "rgba(130, 145, 255, 0.28)";
+      // Smoothly tinted rim light
+      ctx.strokeStyle = `hsla(${state.glowHue}, 90%, 72%, ${0.24 + state.volume * 0.35})`;
       ctx.lineWidth = 6;
       ctx.stroke();
 
       ctx.save();
-      ctx.translate(cx + state.headX * 85, cy + state.headY * 65 + idleFloatY);
-      ctx.rotate(state.headTilt * 0.45);
+      ctx.translate(cx + state.headX * 78, cy + state.headY * 60 + idleFloatY);
+      ctx.rotate(state.headTilt * 0.38);
 
-      // Glowing white settings
+      // Soft colored glow around pure white eyes/mouth
       ctx.fillStyle = "#ffffff";
-      ctx.shadowColor = "rgba(210, 225, 255, 0.92)";
-      ctx.shadowBlur = 32;
+      ctx.shadowColor = `hsla(${state.glowHue}, 100%, 82%, ${0.85 + state.volume * 0.15})`;
+      ctx.shadowBlur = 28 + state.volume * 26;
 
-      // Eye size reacts to raised eyebrows (surprised)
-      const surpriseBoost = state.browUp * 28;
-      const eyeW = 136 + state.browUp * 12;
-      const eyeH = 220 + surpriseBoost;
+      // Eye dimensions react smoothly to brows + volume
+      const surprise = state.browUp * 34;
+      const eyeW = 132 + state.browUp * 14 + state.squint * 8;
+      const eyeH = 212 + surprise - state.squint * 22;
       const eyeOffsetX = 112;
-      const eyeOffsetY = -22 - state.browUp * 16 + state.browDown * 14;
+      const eyeOffsetY = -24 - state.browUp * 16 + state.browDown * 12;
 
-      // Mirrored blinks so it matches your reflection
-      drawEye(-eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.rightBlink, true);
-      drawEye(eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.leftBlink, false);
+      // Mirrored blinks so it matches your reflection naturally
+      drawLiquidEye(-eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.rightBlink, true);
+      drawLiquidEye(eyeOffsetX, eyeOffsetY, eyeW, eyeH, state.leftBlink, false);
 
-      // Expressive Dot Mouth (opens when talking, curves slightly when smiling)
-      const mouthY = 148 + state.jawOpen * 8;
-      const mouthOpen = state.jawOpen;
-
-      if (mouthOpen > 0.08) {
-        // Talking / surprised open O-mouth
-        const mw = 14 + mouthOpen * 34;
-        const mh = 12 + mouthOpen * 42;
-        ctx.beginPath();
-        ctx.ellipse(0, mouthY, mw, mh, 0, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (state.smile > 0.35) {
-        // Subtle cute smile curve
-        ctx.strokeStyle = "#ffffff";
-        ctx.lineWidth = 10;
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.arc(0, mouthY - 12, 22 + state.smile * 10, 0.25 * Math.PI, 0.75 * Math.PI);
-        ctx.stroke();
-      } else {
-        // Classic resting dot mouth
-        ctx.beginPath();
-        ctx.arc(0, mouthY, 9, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      // Independent liquid mouth
+      drawLiquidMouth(0, 146 + state.jawOpen * 10);
 
       ctx.restore();
     }
 
     function updateTracking() {
+      // Smooth microphone volume
+      const rawVol = readVolume();
+      state.volume = lerp(state.volume, rawVol, 0.28);
+
       const results = faceLandmarker.detectForVideo(video, performance.now());
 
       if (results.faceBlendshapes && results.faceBlendshapes.length > 0) {
         const shapes = results.faceBlendshapes[0].categories;
-        const getScore = (name) => {
+        const get = (name) => {
           const item = shapes.find((s) => s.categoryName === name);
           return item ? item.score : 0;
         };
 
-        // Crisp blink threshold removes micro-flutter
-        let rawL = getScore("eyeBlinkLeft");
-        let rawR = getScore("eyeBlinkRight");
-        rawL = rawL < 0.2 ? 0 : rawL > 0.6 ? 1 : (rawL - 0.2) / 0.4;
-        rawR = rawR < 0.2 ? 0 : rawR > 0.6 ? 1 : (rawR - 0.2) / 0.4;
+        // Clean blink mapping (ignores tiny camera flicker)
+        let rawL = get("eyeBlinkLeft");
+        let rawR = get("eyeBlinkRight");
+        rawL = rawL < 0.22 ? 0 : rawL > 0.62 ? 1 : (rawL - 0.22) / 0.4;
+        rawR = rawR < 0.22 ? 0 : rawR > 0.62 ? 1 : (rawR - 0.22) / 0.4;
 
-        const rawJaw = deadzone(getScore("jawOpen"), 0.08);
-        const rawSmile = deadzone((getScore("mouthSmileLeft") + getScore("mouthSmileRight")) / 2, 0.15);
-        const rawBrowUp = deadzone(getScore("browInnerUp"), 0.15);
-        const rawBrowDown = deadzone((getScore("browDownLeft") + getScore("browDownRight")) / 2, 0.15);
+        const rawSmile = deadzone((get("mouthSmileLeft") + get("mouthSmileRight")) / 2, 0.14);
+        const rawFrown = deadzone((get("mouthFrownLeft") + get("mouthFrownRight")) / 2, 0.12);
+        const rawJaw = deadzone(get("jawOpen"), 0.08);
+        const rawPucker = deadzone(get("mouthPucker"), 0.2);
+        const rawBrowUp = deadzone(get("browInnerUp"), 0.16);
+        const rawBrowDown = deadzone((get("browDownLeft") + get("browDownRight")) / 2, 0.14);
+        const rawSquint = deadzone((get("eyeSquintLeft") + get("eyeSquintRight")) / 2, 0.18);
 
-        // Smooth interpolation
-        state.leftBlink = lerp(state.leftBlink, rawL, 0.5);
-        state.rightBlink = lerp(state.rightBlink, rawR, 0.5);
-        state.jawOpen = lerp(state.jawOpen, rawJaw, 0.35);
-        state.smile = lerp(state.smile, rawSmile, 0.18);
-        state.browUp = lerp(state.browUp, rawBrowUp, 0.2);
-        state.browDown = lerp(state.browDown, rawBrowDown, 0.2);
+        // Liquid damped smoothing
+        state.leftBlink = lerp(state.leftBlink, rawL, 0.42);
+        state.rightBlink = lerp(state.rightBlink, rawR, 0.42);
+        state.smile = lerp(state.smile, rawSmile, 0.16);
+        state.frown = lerp(state.frown, rawFrown, 0.16);
+        state.jawOpen = lerp(state.jawOpen, rawJaw, 0.28);
+        state.pucker = lerp(state.pucker, rawPucker, 0.18);
+        state.browUp = lerp(state.browUp, rawBrowUp, 0.18);
+        state.browDown = lerp(state.browDown, rawBrowDown, 0.18);
+        state.squint = lerp(state.squint, rawSquint, 0.18);
       }
 
       if (results.faceLandmarks && results.faceLandmarks.length > 0) {
@@ -360,16 +497,15 @@
         const leftEye = lm[33];
         const rightEye = lm[263];
 
-        // Deadzone stops the head from jittering when you sit still
-        const targetX = deadzone((0.5 - nose.x) * 2.1, 0.05);
-        const targetY = deadzone((nose.y - 0.5) * 1.6, 0.05);
+        // Deadzone + heavy damping for gimbal-smooth head tracking
+        const targetX = clamp(deadzone((0.5 - nose.x) * 1.9, 0.05), -1, 1);
+        const targetY = clamp(deadzone((nose.y - 0.5) * 1.5, 0.05), -1, 1);
         const rawAngle = Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x);
-        const targetTilt = deadzone(-rawAngle, 0.04);
+        const targetTilt = clamp(deadzone(-rawAngle, 0.045), -0.7, 0.7);
 
-        // Lower lerp values = super smooth, heavy, stabilized movement
-        state.headX = lerp(state.headX, targetX, 0.1);
-        state.headY = lerp(state.headY, targetY, 0.1);
-        state.headTilt = lerp(state.headTilt, targetTilt, 0.1);
+        state.headX = lerp(state.headX, targetX, 0.09);
+        state.headY = lerp(state.headY, targetY, 0.09);
+        state.headTilt = lerp(state.headTilt, targetTilt, 0.09);
       }
     }
 
